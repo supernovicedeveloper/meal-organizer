@@ -1,0 +1,22 @@
+[Unit]
+Description=Meal Organizer (API + web)
+After=network.target
+
+[Service]
+Type=simple
+User=meal
+Group=meal
+WorkingDirectory=/opt/meal-organizer
+ExecStart=/usr/bin/node server/index.js
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=DB_FILE=/var/lib/meal-organizer/db.json
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/var/lib/meal-organizer
+
+[Install]
+WantedBy=multi-user.target

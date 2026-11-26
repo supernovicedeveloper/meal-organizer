@@ -1,78 +1,64 @@
-name: Deploy
+name: Auto Deploy to Private Server
 
 on:
   push:
-    branches: [main, master]
+    branches: [ "main" ] # Triggers automatically on changes to main
   workflow_dispatch:
-
-concurrency:
-  group: meal-organizer-deploy
-  cancel-in-progress: false
-
+    inputs:
+      simulate_failure:
+        description: 'Force a failure to test automatic rollback? (true/false)'
+        required: false
+        default: 'false'
+        type: boolean
 jobs:
-  build:
-    name: Build release
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Build frontend
-        run: npm run build
-
-      - name: Package release
-        run: |
-          tar -czf release.tgz \
-            --exclude='server/data' \
-            dist server package.json package-lock.json deploy
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release
-          path: release.tgz
-          retention-days: 7
-
   deploy:
-    name: Deploy to server
-    needs: build
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
+    defaults:
+      run:
+        working-directory: /home/rossi/workspace/meal-organizer
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: release
+      - name: Save current commit for rollback
+        id: backup
+        run: |
+          CURRENT_COMMIT=$(git rev-parse HEAD)
+          echo "commit=$CURRENT_COMMIT" >> $GITHUB_OUTPUT
+          echo "Saved rollback point: $CURRENT_COMMIT"
+      - name: Pull latest code to deployment directory
+        run: git pull origin main          
+     
+     - name: Simulate failure (manual test only)
+        if: ${{ inputs.simulate_failure == true }}
+        run: |
+          echo "Simulating a broken build to test rollback..."
+          exit 1
 
-      - name: Upload release archive
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_KEY }}
-          port: ${{ secrets.SSH_PORT || 22 }}
-          source: release.tgz
-          target: /tmp
+      - name: Restart application & verify health
+        run: |
+          # --- OPTION A: PM2 ---
+          pm2 reload meal-organizer --update-env
+          
+          # --- OPTION B: systemd ---
+          # sudo systemctl restart my-node-app
 
-      - name: Activate on server
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_KEY }}
-          port: ${{ secrets.SSH_PORT || 22 }}
-          script_stop: true
-          script: |
-            set -euo pipefail
-            APP_DIR="${{ secrets.APP_DIR || '/opt/meal-organizer' }}"
-            sudo mkdir -p "$APP_DIR"
-            sudo tar -xzf /tmp/release.tgz -C "$APP_DIR" --overwrite
-            sudo env APP_DIR="$APP_DIR" SERVICE=meal-organizer bash "$APP_DIR/deploy/activate-release.sh"
-            rm -f /tmp/release.tgz
+          # Wait 5 seconds and check if the app actually stayed online
+          sleep 5
+          
+          # For PM2, verify status is 'online':
+          pm2 show meal-organizer | grep -q "online"
+          
+          # For systemd, replace the line above with:
+          # systemctl is-active --quiet my-node-app
+
+      - name: Rollback on failure
+        if: failure() && steps.backup.outputs.commit != ''
+        run: |
+          echo "Deployment failed! Rolling back to ${{ steps.backup.outputs.commit }}..."
+          git reset --hard ${{ steps.backup.outputs.commit }}
+          npm ci --omit=dev
+          # Uncomment if you have a build step:
+          # npm run build
+          
+          # Restart with the previous working version (match your option above):
+          pm2 reload meal-organizer --update-env
+          # sudo systemctl restart my-node-app
+

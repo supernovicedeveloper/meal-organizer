@@ -186,6 +186,22 @@ if (!db.data.recipes.some((recipe) => recipe.isOutside)) {
   migrated = true
 }
 
+// Pantry ingredients gained an optional note.
+const seedIngredientByName = new Map(
+  seedIngredients.map((item) => [item.name.toLowerCase(), item]),
+)
+
+db.data.ingredients = db.data.ingredients.map((item) => {
+  const seedItem = seedIngredientByName.get(item.name.toLowerCase())
+  const next = {
+    ...item,
+    note: String(item.note ?? seedItem?.note ?? '').trim(),
+  }
+
+  if (JSON.stringify(next) !== JSON.stringify(item)) migrated = true
+  return next
+})
+
 // Items created before generation tracked their origin explicitly.
 db.data.shoppingItems = db.data.shoppingItems.map((item) => {
   if (item.source) return item
@@ -285,7 +301,7 @@ app.get('/api/ingredients', (req, res) => {
 })
 
 app.post('/api/ingredients', async (req, res) => {
-  const { name, category, emoji, stock, unit, lowAt } = req.body ?? {}
+  const { name, category, emoji, stock, unit, lowAt, note } = req.body ?? {}
   if (!name?.trim()) {
     return res.status(400).json({ error: 'Ingredient name is required' })
   }
@@ -298,6 +314,7 @@ app.post('/api/ingredients', async (req, res) => {
     stock: Math.max(0, asNumber(stock, 0)),
     unit: unit || 'pcs',
     lowAt: Math.max(0, asNumber(lowAt, 1)),
+    note: String(note ?? '').trim().slice(0, 300),
   }
 
   db.data.ingredients.push(ingredient)
@@ -312,7 +329,7 @@ app.put('/api/ingredients/:id', async (req, res) => {
     return res.status(404).json({ error: 'Ingredient not found' })
   }
 
-  const { name, category, emoji, stock, unit, lowAt } = req.body ?? {}
+  const { name, category, emoji, stock, unit, lowAt, note } = req.body ?? {}
   if (name !== undefined && !String(name).trim()) {
     return res.status(400).json({ error: 'Ingredient name is required' })
   }
@@ -323,6 +340,7 @@ app.put('/api/ingredients/:id', async (req, res) => {
   if (stock !== undefined) ingredient.stock = Math.max(0, asNumber(stock, ingredient.stock))
   if (unit !== undefined) ingredient.unit = unit || 'pcs'
   if (lowAt !== undefined) ingredient.lowAt = Math.max(0, asNumber(lowAt, ingredient.lowAt))
+  if (note !== undefined) ingredient.note = String(note).trim().slice(0, 300)
 
   await db.write()
   return res.json(withStatus(ingredient))

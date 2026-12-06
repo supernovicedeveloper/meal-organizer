@@ -161,18 +161,18 @@ export const seedRecipes = [
 ]
 
 export const seedIngredients = [
-  { id: 1, name: 'Chicken breast', category: 'Protein', emoji: '🍗', stock: 0.8, unit: 'kg', lowAt: 0.2 },
-  { id: 2, name: 'Eggs', category: 'Protein', emoji: '🥚', stock: 4, unit: 'pcs', lowAt: 6 },
-  { id: 3, name: 'Salmon fillet', category: 'Protein', emoji: '🐟', stock: 0, unit: 'kg', lowAt: 0.2 },
-  { id: 4, name: 'Avocado', category: 'Produce', emoji: '🥑', stock: 3, unit: 'pcs', lowAt: 1 },
-  { id: 5, name: 'Cherry tomatoes', category: 'Produce', emoji: '🍅', stock: 250, unit: 'g', lowAt: 100 },
-  { id: 6, name: 'Greek yogurt', category: 'Dairy', emoji: '🥛', stock: 400, unit: 'g', lowAt: 100 },
-  { id: 7, name: 'Coconut milk', category: 'Pantry', emoji: '🥥', stock: 1, unit: 'can', lowAt: 1 },
-  { id: 8, name: 'Jasmine rice', category: 'Pantry', emoji: '🍚', stock: 1.2, unit: 'kg', lowAt: 0.3 },
-  { id: 9, name: 'Green curry paste', category: 'Pantry', emoji: '🌿', stock: 0.1, unit: 'jar', lowAt: 0.2 },
-  { id: 10, name: 'Olive oil', category: 'Pantry', emoji: '🫒', stock: 0.5, unit: 'L', lowAt: 0.1 },
-  { id: 11, name: 'Black pepper', category: 'Spice', emoji: '🌶️', stock: 40, unit: 'g', lowAt: 10 },
-  { id: 12, name: 'Sea salt', category: 'Spice', emoji: '🧂', stock: 0, unit: 'g', lowAt: 50 },
+  { id: 1, name: 'Chicken breast', category: 'Protein', emoji: '🍗', stock: 0.8, unit: 'kg', lowAt: 0.2, note: 'Use within 2 days once opened.' },
+  { id: 2, name: 'Eggs', category: 'Protein', emoji: '🥚', stock: 4, unit: 'pcs', lowAt: 6, note: 'Check the date before use.' },
+  { id: 3, name: 'Salmon fillet', category: 'Protein', emoji: '🐟', stock: 0, unit: 'kg', lowAt: 0.2, note: 'Freeze if not cooked today.' },
+  { id: 4, name: 'Avocado', category: 'Produce', emoji: '🥑', stock: 3, unit: 'pcs', lowAt: 1, note: 'Ripens at room temperature.' },
+  { id: 5, name: 'Cherry tomatoes', category: 'Produce', emoji: '🍅', stock: 250, unit: 'g', lowAt: 100, note: 'Keep out of the fridge for best flavour.' },
+  { id: 6, name: 'Greek yogurt', category: 'Dairy', emoji: '🥛', stock: 400, unit: 'g', lowAt: 100, note: 'Use within 5 days of opening.' },
+  { id: 7, name: 'Coconut milk', category: 'Pantry', emoji: '🥥', stock: 1, unit: 'can', lowAt: 1, note: 'Stir well before use.' },
+  { id: 8, name: 'Jasmine rice', category: 'Pantry', emoji: '🍚', stock: 1.2, unit: 'kg', lowAt: 0.3, note: 'Keep in an airtight container.' },
+  { id: 9, name: 'Green curry paste', category: 'Pantry', emoji: '🌿', stock: 0.1, unit: 'jar', lowAt: 0.2, note: 'Refrigerate after opening.' },
+  { id: 10, name: 'Olive oil', category: 'Pantry', emoji: '🫒', stock: 0.5, unit: 'L', lowAt: 0.1, note: 'Store away from heat and light.' },
+  { id: 11, name: 'Black pepper', category: 'Spice', emoji: '🌶️', stock: 40, unit: 'g', lowAt: 10, note: 'Grind fresh for more aroma.' },
+  { id: 12, name: 'Sea salt', category: 'Spice', emoji: '🧂', stock: 0, unit: 'g', lowAt: 50, note: 'Refill from the bulk jar.' },
 ]
 
 export const seedShoppingItems = [

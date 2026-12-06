@@ -21,6 +21,7 @@ const blankIngredient = {
   stock: 0,
   unit: 'pcs',
   lowAt: 1,
+  note: '',
 }
 
 function IngredientForm({ initial, onSubmit, onDelete }) {
@@ -33,6 +34,7 @@ function IngredientForm({ initial, onSubmit, onDelete }) {
           stock: initial.stock,
           unit: initial.unit,
           lowAt: initial.lowAt,
+          note: initial.note ?? '',
         }
       : blankIngredient,
   )
@@ -137,6 +139,18 @@ function IngredientForm({ initial, onSubmit, onDelete }) {
           />
           <span className="field-hint">Flagged as low at or below this amount</span>
         </div>
+        <div className="field field-span-2">
+          <label htmlFor="ingredientNote">Note</label>
+          <textarea
+            id="ingredientNote"
+            rows="2"
+            value={form.note}
+            onChange={update('note')}
+            placeholder="Storage tips, brand, opened date…"
+            maxLength={300}
+          />
+          <span className="field-hint">Optional — shown under the ingredient name</span>
+        </div>
       </div>
 
       <div className="form-footer">
@@ -238,7 +252,10 @@ export default function Ingredients() {
                         <span className="food-dot" aria-hidden="true">
                           {item.emoji}
                         </span>
-                        {item.name}
+                        <span className="cell-text">
+                          <span>{item.name}</span>
+                          {item.note && <span className="cell-note">{item.note}</span>}
+                        </span>
                       </div>
                     </td>
                     <td className="muted">{item.category}</td>

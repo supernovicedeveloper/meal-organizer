@@ -1,9 +1,11 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import PageHeader from '../components/PageHeader.jsx'
 import ScheduleGenerator from '../components/ScheduleGenerator.jsx'
 import {
   IconChevronLeft,
   IconChevronRight,
+  IconClose,
   IconMoon,
   IconPrinter,
   IconSparkles,
@@ -34,6 +36,9 @@ export default function Schedule() {
   const [weekOffset, setWeekOffset] = useState(0)
   const [generatorOpen, setGeneratorOpen] = useState(false)
   const [generation, setGeneration] = useState(null)
+  const pointerDragRef = useRef(null)
+  const [dragGhost, setDragGhost] = useState(null)
+  const [dropKey, setDropKey] = useState(null)
 
   const weekStart = addDays(startOfWeek(today), weekOffset * 7)
   const { entries, loading, setMeal, removeMeal, reload } = useMealPlan(toISODate(weekStart))
@@ -57,6 +62,81 @@ export default function Schedule() {
       } else {
         await removeMeal(date, mealType)
       }
+    } catch {
+      // The API error is shown in the app shell.
+    }
+  }
+
+  const slotKey = (date, mealType) => `${date}|${mealType}`
+
+  const finishPointerDrag = () => {
+    pointerDragRef.current = null
+    setDragGhost(null)
+    setDropKey(null)
+  }
+
+  const handlePointerDown = (event, date, mealType, recipeId) => {
+    if (event.button !== 0) return
+    if (event.target.closest('select, .slot-remove')) return
+    if (event.pointerType !== 'mouse' && !event.target.closest('.slot-grip')) return
+
+    pointerDragRef.current = {
+      date,
+      mealType,
+      recipeId,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      active: false,
+    }
+  }
+
+  const handlePointerMove = (event) => {
+    const drag = pointerDragRef.current
+    if (!drag || event.pointerId !== drag.pointerId) return
+
+    if (!drag.active) {
+      const moved = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY)
+      if (moved < 6) return
+      drag.active = true
+      event.currentTarget.setPointerCapture(event.pointerId)
+      setDragGhost({ recipeId: drag.recipeId, x: event.clientX, y: event.clientY })
+    } else {
+      setDragGhost((current) =>
+        current ? { ...current, x: event.clientX, y: event.clientY } : current,
+      )
+    }
+
+    const cell = document.elementFromPoint(event.clientX, event.clientY)?.closest('.week-cell')
+    setDropKey(cell?.dataset.slotKey ?? null)
+  }
+
+  const handlePointerUp = async (event) => {
+    const drag = pointerDragRef.current
+    if (!drag || event.pointerId !== drag.pointerId) return
+
+    const wasActive = drag.active
+    const cell = document.elementFromPoint(event.clientX, event.clientY)?.closest('.week-cell')
+    const targetKey = cell?.dataset.slotKey ?? null
+    finishPointerDrag()
+
+    if (!wasActive || !targetKey) return
+
+    const [targetDate, targetMealType] = targetKey.split('|')
+    if (targetDate === drag.date && targetMealType === drag.mealType) return
+
+    try {
+      // The target slot is overwritten, then the source slot is cleared.
+      await setMeal(targetDate, targetMealType, drag.recipeId)
+      await removeMeal(drag.date, drag.mealType)
+    } catch {
+      // The API error is shown in the app shell.
+    }
+  }
+
+  const handleRemoveMeal = async (date, mealType) => {
+    try {
+      await removeMeal(date, mealType)
     } catch {
       // The API error is shown in the app shell.
     }
@@ -155,6 +235,10 @@ export default function Schedule() {
         {loading && <span className="field-hint">Loading…</span>}
       </div>
 
+      <p className="week-hint">
+        Drag a meal card onto another slot · × removes it
+      </p>
+
       <section className="card week-scroll" aria-label="Weekly meal plan">
         <div className="week-grid">
           <div className="week-day-head" aria-hidden="true" />
@@ -180,31 +264,68 @@ export default function Schedule() {
                   const dateISO = toISODate(date)
                   const entry = entryFor(dateISO, slot.id)
                   const recipe = entry ? recipeById.get(entry.recipeId) : null
+                  const cellKey = slotKey(dateISO, slot.id)
 
                   return (
-                    <div className="week-cell" key={`${slot.id}-${dateISO}`}>
-                      <select
-                        className={`slot-select${recipe ? ' filled' : ''}`}
-                        value={entry?.recipeId ?? ''}
-                        onChange={(event) =>
-                          handleChange(dateISO, slot.id, event.target.value)
+                    <div
+                      className={`week-cell${dropKey === cellKey ? ' drop-target' : ''}`}
+                      key={`${slot.id}-${dateISO}`}
+                      data-slot-key={cellKey}
+                    >
+                      <div
+                        className={`slot-meal${recipe ? '' : ' empty'}`}
+                        onPointerDown={
+                          recipe
+                            ? (event) =>
+                                handlePointerDown(event, dateISO, slot.id, recipe.id)
+                            : undefined
                         }
-                        aria-label={`${slot.label} on ${formatMonthDay(date)}`}
+                        onPointerMove={recipe ? handlePointerMove : undefined}
+                        onPointerUp={recipe ? handlePointerUp : undefined}
+                        onPointerCancel={recipe ? finishPointerDrag : undefined}
                       >
-                        <option value="">+ Add {slot.label.toLowerCase()}</option>
-                        {recipes.map((option) => (
-                          <option key={option.id} value={option.id}>
-                            {option.name}
-                          </option>
-                        ))}
-                      </select>
-                      {recipe && (
-                        <span className="slot-meta">
-                          {recipe.isOutside
-                            ? 'Eating out'
-                            : `${recipe.minutes} min · ${recipe.servings} servings`}
-                        </span>
-                      )}
+                        {recipe && (
+                          <div className="slot-meal-top">
+                            <span className="slot-grip" aria-hidden="true" title="Drag to move">
+                              ⠿
+                            </span>
+                            <button
+                              type="button"
+                              className="slot-remove"
+                              title="Remove meal"
+                              aria-label={`Remove ${slot.label} on ${formatMonthDay(date)}`}
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                handleRemoveMeal(dateISO, slot.id)
+                              }}
+                            >
+                              <IconClose size={13} />
+                            </button>
+                          </div>
+                        )}
+                        <select
+                          className={`slot-select${recipe ? ' filled' : ''}`}
+                          value={entry?.recipeId ?? ''}
+                          onChange={(event) =>
+                            handleChange(dateISO, slot.id, event.target.value)
+                          }
+                          aria-label={`${slot.label} on ${formatMonthDay(date)}`}
+                        >
+                          <option value="">+ Add {slot.label.toLowerCase()}</option>
+                          {recipes.map((option) => (
+                            <option key={option.id} value={option.id}>
+                              {option.name}
+                            </option>
+                          ))}
+                        </select>
+                        {recipe && (
+                          <span className="slot-meta">
+                            {recipe.isOutside
+                              ? 'Eating out'
+                              : `${recipe.minutes} min · ${recipe.servings} servings`}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   )
                 })}
@@ -213,6 +334,17 @@ export default function Schedule() {
           })}
         </div>
       </section>
+
+      {dragGhost &&
+        createPortal(
+          <div
+            className="slot-drag-ghost"
+            style={{ left: `${dragGhost.x + 14}px`, top: `${dragGhost.y + 14}px` }}
+          >
+            {recipeById.get(dragGhost.recipeId)?.name ?? 'Meal'}
+          </div>,
+          document.body,
+        )}
 
       {generatorOpen && (
         <ScheduleGenerator

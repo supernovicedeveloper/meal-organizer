@@ -34,6 +34,7 @@ Mark priority: **M** (must have), **S** (should have), **C** (could have).
 - [ ] **M** — Tag each recipe with one or more meal types (breakfast, lunch, dinner)
 - [ ] **M** — Special "Outside meal" recipe for meals eaten out
 - [ ] **M** — Plan meals for the week (breakfast, lunch, dinner)
+- [ ] **M** — Move meals by drag and drop and remove meals from the schedule
 - [ ] **M** — Generate schedules for a chosen date range using criteria
 - [ ] **M** — Generate a shopping list from next week's meal plan minus current stock
 - [ ] **M** — Filter recipes by tags, diet, prep time
@@ -44,6 +45,15 @@ Mark priority: **M** (must have), **S** (should have), **C** (could have).
 
 
 ## 5. Data Model (draft)
+
+**Ingredient**
+
+- `id`
+- `name`
+- `category`
+- `unit`
+- `stock` / `lowAt` (low-stock threshold)
+- `note`
 
 **Recipe**
 

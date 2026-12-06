@@ -61,16 +61,37 @@ jobs:
           exit 1
 
       - name: Start or reload application
+        run: bash deploy/pm2-start-or-reload.sh
+
+      - name: Verify process is online
         run: |
-          command -v pm2 >/dev/null || { echo "::error::pm2 is not installed on the runner (npm install -g pm2)"; exit 1; }
-          export PORT="${APP_PORT}"
-          if pm2 describe "${APP_NAME}" >/dev/null 2>&1; then
-            pm2 reload "${APP_NAME}" --update-env
-          else
-            echo "pm2 process ${APP_NAME} does not exist - starting it"
-            pm2 start "${APP_ENTRY}" --name "${APP_NAME}" --update-env
-            pm2 save
+          echo "pm2 check as user '$(whoami)' with PM2_HOME=${PM2_HOME:-$HOME/.pm2}"
+          status() {
+            pm2 jlist 2>/dev/null | node -e '
+              let s = ""
+              process.stdin.on("data", (d) => (s += d)).on("end", () => {
+                try {
+                  const app = JSON.parse(s).find((p) => p.name === process.env.APP_NAME)
+                  console.log(app?.pm2_env?.status ?? "missing")
+                } catch {
+                  console.log("unknown")
+                }
+              })
+            '
+          }
+          for _ in $(seq 1 20); do
+            STATE=$(status)
+            [[ "$STATE" == "online" ]] && break
+            sleep 2
+          done
+          if [[ "$STATE" != "online" ]]; then
+            echo "::error::${APP_NAME} is not running (pm2 status: ${STATE:-unknown})"
+            pm2 list || true
+            pm2 describe "${APP_NAME}" || true
+            pm2 logs "${APP_NAME}" --nostream --lines 50 || true
+            exit 1
           fi
+          echo "${APP_NAME} is online"
 
       - name: Verify health
         run: |
@@ -84,13 +105,7 @@ jobs:
           git reset --hard ${{ steps.backup.outputs.commit }}
           npm ci
           npm run build
-          export PORT="${APP_PORT}"
-          if pm2 describe "${APP_NAME}" >/dev/null 2>&1; then
-            pm2 reload "${APP_NAME}" --update-env
-          else
-            pm2 start "${APP_ENTRY}" --name "${APP_NAME}" --update-env
-            pm2 save
-          fi
+          bash deploy/pm2-start-or-reload.sh
           curl -fsS --retry 10 --retry-delay 2 --retry-all-errors \
             "http://127.0.0.1:${APP_PORT}/api/health" | grep -q '"ok":true' \
             || echo "::warning::Rollback applied but the app is still failing its health check"

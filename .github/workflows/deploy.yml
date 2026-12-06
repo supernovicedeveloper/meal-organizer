@@ -8,8 +8,13 @@ on:
       simulate_failure:
         description: 'Force a failure to test automatic rollback? (true/false)'
         required: false
-        default: 'false'
+        default: false
         type: boolean
+
+env:
+  APP_NAME: meal-organizer
+  APP_PORT: '3000'
+  APP_ENTRY: server/index.js
 
 jobs:
   deploy:
@@ -26,13 +31,28 @@ jobs:
           echo "commit=$CURRENT_COMMIT" >> $GITHUB_OUTPUT
           echo "Saved rollback point: $CURRENT_COMMIT"
 
+      - name: Ensure the port is free or already serving this app
+        run: |
+          if BODY=$(curl -fsS --max-time 3 "http://127.0.0.1:${APP_PORT}/api/health"); then
+            if [[ "$BODY" != *'"ok":true'* ]]; then
+              echo "::error::Port ${APP_PORT} is answered by another service: $BODY"
+              echo "Choose a free port in the APP_PORT env and update nginx.conf / the systemd unit to match."
+              exit 1
+            fi
+            echo "Port ${APP_PORT} is already serving ${APP_NAME}."
+          else
+            echo "Port ${APP_PORT} is free."
+          fi
+
       - name: Pull latest code to deployment directory
-        run: git pull origin main
+        run: |
+          git fetch origin main
+          git reset --hard origin/main
 
       - name: Install dependencies
         run: |
           npm ci
-          npm run build        
+          npm run build
 
       - name: Simulate failure (manual test only)
         if: ${{ inputs.simulate_failure == true }}
@@ -40,17 +60,38 @@ jobs:
           echo "Simulating a broken build to test rollback..."
           exit 1
 
-      - name: Restart application & verify health
+      - name: Start or reload application
         run: |
-          pm2 reload meal-organizer --update-env
-          sleep 5
-          pm2 show meal-organizer | grep -q "online"
+          command -v pm2 >/dev/null || { echo "::error::pm2 is not installed on the runner (npm install -g pm2)"; exit 1; }
+          export PORT="${APP_PORT}"
+          if pm2 describe "${APP_NAME}" >/dev/null 2>&1; then
+            pm2 reload "${APP_NAME}" --update-env
+          else
+            echo "pm2 process ${APP_NAME} does not exist - starting it"
+            pm2 start "${APP_ENTRY}" --name "${APP_NAME}" --update-env
+            pm2 save
+          fi
+
+      - name: Verify health
+        run: |
+          curl -fsS --retry 10 --retry-delay 2 --retry-all-errors \
+            "http://127.0.0.1:${APP_PORT}/api/health" | grep -q '"ok":true'
 
       - name: Rollback on failure
         if: failure() && steps.backup.outputs.commit != ''
         run: |
-          echo "Deployment failed! Rolling back to ${{ steps.backup.outputs.commit }}..."
+          echo "Deployment failed - rolling back to ${{ steps.backup.outputs.commit }}"
           git reset --hard ${{ steps.backup.outputs.commit }}
-          npm ci --omit=dev
-          pm2 reload meal-organizer --update-env
+          npm ci
+          npm run build
+          export PORT="${APP_PORT}"
+          if pm2 describe "${APP_NAME}" >/dev/null 2>&1; then
+            pm2 reload "${APP_NAME}" --update-env
+          else
+            pm2 start "${APP_ENTRY}" --name "${APP_NAME}" --update-env
+            pm2 save
+          fi
+          curl -fsS --retry 10 --retry-delay 2 --retry-all-errors \
+            "http://127.0.0.1:${APP_PORT}/api/health" | grep -q '"ok":true' \
+            || echo "::warning::Rollback applied but the app is still failing its health check"
 
